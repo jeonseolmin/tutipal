@@ -1,194 +1,61 @@
 # TUTIPAL
 
-AI 도우미 챗봇이 붙은 학습 서비스. 누구나 **개인 학습**을 하거나 **단체 학습 세션**을 열 수 있고,
-세션을 연 사람이 그 세션에서만 선생님이 된다. 학생과 선생님 모두 같은 Electron 데스크톱 앱을 쓴다 (선생님은 앱 안의 선생님 모드, 별도 웹 없음).
-서버는 팀장 PC 한 대(로컬 서버 + 로컬 LLM), AWS 는 쓰지 않는다.
+팀 작업은 [AGENTS.md](AGENTS.md)를 확인한 뒤 [Jira 협업 시작 안내](https://gad03302.atlassian.net/wiki/spaces/PT/pages/589825)와 [운영 규칙](https://gad03302.atlassian.net/wiki/spaces/PT/pages/425986)의 현재 본문을 먼저 읽고 진행한다. [HARNESS-READ-20261124-v1](https://gad03302.atlassian.net/browse/PT-1?focusedCommentId=10318)에 따라 새 작업·새 세션·중단/인계/PM 보완 후 재개 시 관련 원문과 작업의 최근 댓글·연결 이슈·활성 예약을 직접 조회하고 같은 작업의 Jira 댓글에 근거를 남긴 뒤 편집한다. 업무·명세·결정·검증 이력은 Jira, 코드와 PR은 GitHub, 파일 산출물은 [Drive](https://drive.google.com/drive/folders/1r7AnAbWxKyroED1DeWxHz5c5dG0fDdn2)에서 관리한다. 이해 확인 정책도 Jira 하네스의 최신 본문을 따른다. 현재 운영 기준은 jira_drive-v3이며 작성자는 체크/PM 확인 대기로 제출하고 최종 확인·완료 전이는 PM이 직접 수행한다. 계정은 Jira의 실제 accountId와 확인된 한국어·영문 별칭을 대조한다.
 
-설계 자료(`docs/`, 목차는 `docs/README.md`): `architecture/` 구조 그림 (`architecture.png` 전체 · `structure.png` 디렉토리/MVC ·
-`screen-share.png` 화면공유 · `desktop-options.png` · `tauri-vs-electron.png` 데스크톱 기술 선택 근거 · `app-auth.png` 로그인 ※ 세션 통일 전 그림) ·
-`erd/` 논리 · 물리 ERD · `storyboard/` 화면 스토리보드 PDF · `design/` 설계 문서 · 보안 근거 · `mockups/` 화면 목업
+WBS-SYNC-20261118-v1에 따라 WBS의 담당·계획일·범위·선행 변경은 같은 작업에서 Jira 보드의 실제 담당자·지원 날짜 필드·연결 업무에 반영하고 재조회한다. 공동 담당은 역할별 하위 작업으로 나누며 실제 진행·검사·PM 완료는 Jira 증거로 구분한다.
 
-## 기능
+기본·팀 통합 브랜치는 `develop`이다. 작성자는 작업을 구현·검사한 뒤 `develop` 대상 PR을 열고 저장소 보호와 필수 검사 조건을 충족한 자기 PR을 직접 병합한다. 실제 merge SHA를 Jira에 남기고 역할이 끝난 작업 브랜치를 정리한 뒤 체크와 PM 확인 대기로 제출한다. 삭제 전 PR·현재 head·추가 커밋·진행 중 사용과 복구 SHA를 확인하고 삭제 후 원격 목록을 재조회한다. `main`·`develop`과 진행·미병합 작업은 보존한다. 세부 기준은 [GIT-CLEANUP-20261124-v2 / PT-79](https://gad03302.atlassian.net/browse/PT-79)를 따른다.
 
-| 선생님 (세션을 연 사람) | 학생 |
-|---|---|
-| 단체 학습 세션 개설 (그 세션에서만 선생님 모드) | 개인 학습 시작 (주제 선택: 코딩·영어·수학 …) |
-| 세션 학습 주제 설정 → 학생 챗봇에 적용 | 단체 세션 참여 (챗봇이 선생님 설정을 따름) |
-| 이해도 확인 질문 전송 (객관식 자동 채점 · 주관식 AI 채점) | 현재 화면 요약 (오른쪽 아래 캐릭터 말풍선) |
-| 질문별 정답률 확인 | 캐릭터를 눌러 현재 화면에 대해 질문 |
-| 도움 요청한 학생 화면에 그림으로 설명 | 자주·오래 본 내용 복습 제안 (기준은 추후) |
-| 내 화면을 세션 전체에 공유 | 이해도 질문 응답 · 선생님에게 도움 요청 |
-| 공지 · 게시판 · 자료 업로드 | 공지 · 게시판 · 자료 보기 |
+[PM-HANDOVER-20261125-v1 / PT-111](https://gad03302.atlassian.net/browse/PT-111)와 [PT-80](https://gad03302.atlassian.net/browse/PT-80)에 따라 팀원은 코드·필수 원본문서·검사를 Git에 반영해 해당 PR의 통합을 확인하고 직접 만든 산출물을 지정 Drive에 같은 파일 ID로 게시한다. 실제 Git 통합 및 게시 증거를 Jira에 남겨 체크와 PM 확인 대기로 제출한다. 중앙 반영이 필요한 경우에만 `docs-sync-pending`으로 인계하며 무변경·파생 영향이 없는 작업에는 대기 라벨을 의무로 남기지 않는다. 기존 Drive 산출물의 영향 검토와 파생 갱신은 전설민 PM이 맡는다. PM은 직접 반영하거나 본인 권한으로 자신의 LLM에 반영을 지시할 수 있다. Jira 최종 확인·승인과 완료 전이는 전설민 PM이 본인 계정으로 직접 수행한다. 중앙 반영 대기로 팀원의 활성 편집을 유지하지 않으며 원작업 완료와 문서 반영 상태는 PM이 각각 판단한다. 산출물 게시 자체가 해당 업무의 인수 기준이면 그 조건을 유지한다. 세부 인계 항목·파일 링크는 Jira 하네스를 따른다.
 
-AI 조교: **LLM 이 직접 답하는 것이 기본**, 세션 자료 중 관련 있는 것이 검색되면(RAG) 근거로 덧붙이고 출처 표시.
+프로젝트는 워터폴과 애자일을 함께 적용한다. 단계별 산출물·검토 상태를 관리하면서 Jira의 작은 작업을 반복 구현·검증한다. 구체적인 방법론과 산출물 적용 기준은 [Jira 운영 규칙](https://gad03302.atlassian.net/wiki/spaces/PT/pages/425986)을 따른다.
 
-## 결정 사항
+React/Vite 화면을 내장한 Electron 학습 앱, Spring 업무 서버, FastAPI 추론 서버다. [PL 구현](https://github.com/jeonseolmin/tutipal)의 로그인·방·챗봇·퀴즈·자료·공지·게시판·복습·화면공유를 현재 구조와 통신 정책에 맞게 이식했다. 기준과 변경 내역은 [PORTING.md](docs/PORTING.md)에 기록한다.
 
-| 항목 | 결정 | 이유 |
-|---|---|---|
-| 앱 | Electron 하나 (학생 · 선생님 모드), 별도 웹 없음. 화면 · 데스크톱은 JavaScript (팀이 JS 에 익숙, 2026-11-17) | 화면(React) 한 벌만 관리, 다른 프로그램 위 위젯·그림 오버레이는 앱만 가능 |
-| nginx | 없음 — Spring 이 React 화면과 API 를 한 주소로 제공 | 모두 Electron, HTTPS 는 Cloudflare Tunnel 이 맡음 |
-| 역할 | 계정은 USER/ADMIN, **선생님/학생은 세션마다** (세션 참가자 역할) | 세션을 연 사람만 그 세션의 선생님 |
-| 로그인 | **세션 쿠키 (Redis) 하나로 통일**, 리프레시 토큰 없음 | 서버 1대 · 같은 주소 · 웹/Electron 모두 쿠키 사용 · 즉시 차단 |
-| JWT | LiveKit 입장권에만 (짧은 유효시간) | LiveKit 은 우리 세션 장부를 못 봄 |
-| 화면공유 | LiveKit (방 A: 선생님→전체, 방 B: 학생→선생님 1:1 승인 + 그림 설명) | 무료 오픈소스 SFU |
-| 실시간 | STOMP (질문 전송·응답·정답률·도움 요청·공지 알림), 그림 선은 LiveKit 데이터 채널 | 기존 WebSocket 재사용 |
-| LLM | 로컬 Ollama 기본 (`LLM_PROVIDER=ollama`), 외부 API 예비 | 비용 0 · 데이터 외부 유출 없음 |
-| 임베딩 | Ollama bge-m3: 자료 RAG + 복습용 "비슷한 화면 요약" 묶기 | KURE-v1 의 바탕 모델, PyTorch 없이 이미 쓰는 Ollama 로 (2026-11-16 결정) |
-| 배포 | 팀장 PC + Tailscale(테스트) / Cloudflare Tunnel(공개) | AWS 비용 없음 |
+## 구성과 책임
 
-## 디렉토리
+| 경로 | 역할 |
+| --- | --- |
+| `tutipal_front/` | JavaScript React + Vite + Electron. 내장 화면·위젯·창 선택·캡처·그림 오버레이 |
+| `tutipal_back/` | Spring 기능별 controller/service/repository/entity/dto. 인증·DB·RAG·자료 저장·LiveKit 중계 |
+| `tutipal_ai/` | FastAPI MVC. Spring이 전달한 입력의 채팅·비전·임베딩 계산 |
+| `infra/` | Spring·FastAPI·PostgreSQL/pgvector·LiveKit Compose와 환경변수 예제 |
+| `.github/workflows/` | 빌드 확인과 선택적으로 활성화하는 Docker Hub → SSH → Compose 배포 |
 
-```
-TUTIPAL/
-├─ docker-compose.yml · .env.example · db/init.sql
-├─ docs/                  설계 자료 (design · architecture · erd · storyboard · mockups, docs/README.md)
-├─ frontend/              React + JavaScript + Vite — 빌드 결과를 Spring 이미지에 넣어 Spring 이 제공 (Electron 이 서버 주소로 열어서 사용)
-│  └─ src/
-│     ├─ main.jsx · App.jsx
-│     ├─ api/             types.js (백엔드 DTO 1:1, JSDoc) · client.js (fetch · CSRF · 오류)
-│     ├─ pages/           화면 단위 (홈 · 세션 · 챗봇 · 선생님 모드 · 캐릭터 위젯 …)
-│     └─ components/      공통 UI
-├─ desktop/               Electron + TS (예정) — desktop/README.md
-│  └─ src/  main/ (창 · 캐릭터 위젯 · 그림 오버레이 · 화면 캡처 · 딥링크 · 트레이) · preload/
-├─ backend/               Spring Boot 4 · Java 21
-│  └─ src/main/java/com/tutipal/
-│     ├─ global/          config · exception · common · ai (FastAPI 호출 한 곳)
-│     └─ domain/
-│        ├─ user/         ✔ 완성 예시 (소셜 로그인 → users)
-│        ├─ auth/         앱 로그인: 1회용 코드(Redis 60초) → 세션 쿠키 교환
-│        ├─ studysession/ 단체 세션 개설·참여·종료 · 참가자 역할(TEACHER/STUDENT) · 학습 주제 설정
-│        ├─ tutor/        도우미 챗봇 (LLM 기본 + 자료 RAG 보조, 개인/세션 주제 설정 적용)
-│        ├─ quiz/         이해도 확인 질문 · 응답 · 채점(객관식 자동 · 주관식 AI) · 정답률
-│        ├─ material/     자료 업로드 · 임베딩 (RAG 재료)
-│        ├─ notice/ · qna/ 공지 · 게시판
-│        ├─ screenshare/  LiveKit 입장권(JWT) · 선생님 화면 공유 · 도움 요청/승인 · 그림 설명 권한
-│        ├─ screensummary/ 현재 화면 요약 · 화면 질문 (→ global/ai → FastAPI vision)
-│        └─ review/       자주·오래 본 내용 저장 · 복습 제안
-└─ ai/                    FastAPI (외부 비공개)
-   └─ app/
-      ├─ main.py
-      ├─ routers/         embed · chat · vision 엔드포인트
-      ├─ services/        KURE 임베딩 · LLM(ollama|api) · 비전
-      └─ schemas/         요청/응답 모델
+로그인은 **Spring 세션 쿠키**이며 Redis는 사용하지 않는다. Electron 내부 loopback 브리지는 패키지의 화면과 Spring 요청만 연결한다. Spring은 React 화면을 배포하지 않는다. LiveKit 제어는 같은 Spring이 승인·중계하고 판서도 Spring을 통해 전달한다. LiveKit 데이터 발행은 `canPublishData=false`다.
+
+## 시작하기
+
+Java 21, Node 24.22.3, Python 3.12.6, Docker Desktop Linux 컨테이너 모드가 필요하다. Spring Boot 4.0.9와 Gradle Wrapper 9.5.1을 유지한다.
+
+```powershell
+./infra/init-local.ps1
+docker compose --env-file infra/.env.local -f infra/docker-compose.local.yml up -d --build --wait
+Invoke-RestMethod http://127.0.0.1:8080/actuator/health
+
+Set-Location tutipal_front
+npm ci
+npm run dev
+# Windows 설치 파일
+npm run dist:win
 ```
 
-빈 폴더는 `.gitkeep` 으로 자리만 잡아 둠.
+초기화는 기존 비밀값을 보존한다. 새 파일이면 DB·LiveKit·AI 내부 키를 안전한 난수로 생성하고, 기존 파일에는 누락된 AI 내부 키만 추가한다. 실제 `.env` 파일은 Git에 포함하지 않는다. 서버 비밀값을 `VITE_` 변수에 넣지 않는다.
 
-### 백엔드 규칙 (도메인별 MVC)
-- Controller 는 요청/응답만, 판단은 Service, 화면엔 항상 dto (엔티티 직접 노출 X)
-- 다른 도메인 데이터는 그 도메인의 Service 로 (Repository 직접 호출 X)
-- FastAPI 호출은 `global/ai` 의 클라이언트 하나로 (tutor · quiz · material · screensummary · review 가 같이 씀)
-- 선생님 권한은 "이 세션의 TEACHER 인가" 를 Service 에서 확인 (계정 역할 아님)
-- 필요한 계층만 만든다 (예: `auth` 는 Redis 만 써서 entity/repository 없음)
+개발용 로그인은 기본 꺼져 있다. 개인 PC에서만 `infra/.env.local`에 `DEV_LOGIN=true`를 설정하고 Compose를 다시 적용한다. 운영 Compose는 항상 개발용 로그인을 끈다. 소셜 로그인은 Google/Naver/Kakao 실제 앱 등록과 환경변수가 필요하다.
 
-### 프론트 규칙
-- 서버와 주고받는 코드는 `api/` 에만. 백엔드 DTO 를 바꾸면 `api/types.js`(JSDoc) 도 같이 수정
+AI는 `MODEL_PROVIDER=auto`에서 설치된 Ollama 모델을 우선하고, 해당 모델이 없거나 Ollama에 연결할 수 없으면 OpenAI로 전환한다. 팀원마다 `.env.local`의 `MODEL_NAME`과 `EMBEDDING_MODEL`을 지정한다. 기본값은 PC AI 노드와 같은 `qwen3.5:4b`(채팅·화면 요약)와 `bge-m3`(임베딩)이며, 주관식 채점은 `GRADE_MODEL_NAME`(AI 노드: `tutipal-grader-v4lt129`)을 쓴다. 모델 파일은 저장소에 포함하지 않는다.
 
-## 처음 실행하기 (팀원)
+로컬 모델이 없는 팀원은 `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_EMBEDDING_MODEL`을 설정한다. 예제 모델은 `gpt-5.4-mini`, `text-embedding-3-small`이다. 키는 FastAPI에만 전달한다. 모델과 API 키가 모두 없으면 준비되지 않은 상태로 응답한다. OpenAI로 전환하면 입력이 외부 API로 전송되고 비용이 발생할 수 있다. 임베딩은 DB에 맞춰 1024차원이며 모델 출처가 다른 벡터는 함께 비교하지 않는다.
 
-준비물: Docker Desktop, [Ollama](https://ollama.com), Node 22+, JDK 21 (백엔드 테스트용), [uv](https://docs.astral.sh/uv/) (AI 테스트용)
+자료 원본은 로컬 개발에서 Spring 전용 영속 볼륨을 사용한다. 운영은 `MATERIAL_STORAGE=s3`와 버킷/권한 설정을 사용한다. 자료 읽기·PDF 추출·RAG·DB·S3 접근은 Spring만 담당한다.
 
-```sh
-git clone https://github.com/jeonseolmin/tutipal.git && cd tutipal
-cp .env.example .env
-#   ① POSTGRES_PASSWORD · REDIS_PASSWORD · AI_INTERNAL_KEY · LIVEKIT_API_SECRET 에 각자 랜덤 값
-#      python -c "import secrets; print(secrets.token_hex(32))"
-#   ② DEV_LOGIN=true (내 PC 에서만, 소셜 키 없이 로그인)
-ollama pull gemma3:12b && ollama pull bge-m3      # 한 번 (약 9GB). GPU 가 약하면 .env 의 OLLAMA_BASE_URL 을 팀장 PC 로
-docker compose up -d --build                      # backend · ai · db · redis · livekit
-curl http://localhost/health                      # {"status":"ok","virtualThread":true}
-```
+## 안내
 
-브라우저에서 `http://localhost` → "개발용 로그인 (내 PC 전용)". 앱은 `cd desktop && npm install && npm run dev`.
-값 설명은 `.env.example` 주석, 협업 규칙은 `CONTRIBUTING.md`, AI 에이전트 규칙은 `AGENTS.md`.
+- [설계 원본](docs/TUTIPAL_DESIGN.md)
+- [수업 학생·개인 학습 Agent와 AI 워크플로 계약](docs/AI_WORKFLOW_CONTRACT.md)
+- [설치·개발·검증 결과](docs/DEVELOPMENT.md)
+- [PL 기능 이식 범위](docs/PORTING.md)
+- [외부 배포 준비](docs/DEPLOYMENT.md)
 
-## 실행 (소셜 로그인)
-
-소셜 키를 받았으면 `.env` ③ 에 넣고 `docker compose up -d --build` → 브라우저 `http://localhost` → 카카오 · 네이버 · 구글 로그인 버튼.
-5432 를 이미 쓰는 PostgreSQL 이 있으면 `.env` 의 `DB_HOST_PORT=5433` 그대로 둔다.
-
-### 화면 개발
-
-```sh
-docker compose up -d db redis ai
-cd backend && ./gradlew bootRun              # 8080 (.env 값을 환경변수로)
-cd frontend && npm install && npm run dev    # http://localhost:5173, /api 등은 8080 으로 프록시
-cd backend && ./gradlew test
-```
-
-소셜 콘솔에 개발용 Redirect URI `http://localhost:5173/login/oauth2/code/{google|naver|kakao}` 도 등록.
-
-## 1단계 구현 (지금 되는 것)
-
-화면 목업: `docs/mockups/screens/01~32`, `docs/mockups/widgets/` (구현할 때 번호로 찾기)
-
-| 화면 | 상태 |
-|---|---|
-| 01 로그인 | ✅ 소셜 3종 + 개발용 로그인(내 PC 에서 열 때만 버튼 보임) |
-| 03 홈 | ✅ 주제 카드 → 챗봇, 세션 만들기 · 참여, 참여 중 세션 목록 |
-| 06 도우미 챗봇 | ✅ 로컬 LLM(gemma3:12b) 답변이 글자 단위로 스트리밍, 주제별 지시문, 중지 버튼 |
-| 07 캐릭터 위젯 | ✅ Electron 투명·항상 위 창, 고른 창 요약(40초마다 · 바뀐 경우만), 일시정지 (3단계) |
-| 02 앱 로그인 대기 | ✅ 앱의 소셜 로그인은 시스템 브라우저 → `tutipal://` 딥링크로 복귀 (3단계) |
-| 04 화면 분석 동의 | ✅ 고른 창만 · 이미지 저장 안 함 · 언제든 끄기 (3단계) |
-| 08 화면 질문 | ✅ 위젯에서 지금 화면에 대해 질문 (3단계) |
-| 11 · 12 세션 만들기 · 참여 | ✅ 6자리 초대 코드, 만든 사람 = 그 세션 선생님 (2단계) |
-| 13 학생 세션 홈 | ✅ 세션 챗봇 (선생님 설정 적용), 라이브 · 공지 · 자료는 다음 단계 |
-| 20 · 21 선생님 모드 | ✅ 참가자 목록(접속 중 표시, 실시간) · 주제/난이도/정답 숨김 설정 · 세션 종료 |
-| 15 · 16 이해도 질문 응답 · 결과 | ✅ 선생님이 보내면 학생 화면에 바로 뜸, 타이머, 객관식 즉시 · 주관식 AI 채점 결과 실시간 |
-| 22 · 23 · 24 질문 만들기 · 정답률 · AI 채점 검토 | ✅ AI 초안 만들기, 질문별 정답률 실시간, 선생님이 맞음/틀림 최종 판정 |
-| 27 · 13 화면 공유 · 라이브 | ✅ 선생님이 고른 창을 세션 전체에 공유 (LiveKit 방 A), 학생 라이브 탭 (4단계) |
-| 17 · 25 도움 요청 | ✅ 학생 요청 → 선생님 목록(대기 시간) → 수락(동시 최대 4) / 나중에 (4단계) |
-| 26 · 19 그림 설명 | ✅ 선생님이 학생 화면 위에 펜 · 형광펜 · 지우개 → 학생 PC 투명 오버레이에 표시 (4단계) |
-| 28 자료 | ✅ txt · md · pdf 업로드 → 세션 챗봇이 관련 있을 때만 근거 + 출처 (bge-m3 RAG, 5단계) |
-| 29 · 31 공지 · 게시판 · 알림 | ✅ 선생님 공지(학생에게 알림 토스트), 게시판 글 · 댓글 (5단계) |
-| 09 · 10 복습 | ✅ 동의한 학생만, 비슷한 내용 3번 또는 10분 → 캐릭터 제안, 복습 기록 · 설명 듣기 · 삭제 (5단계) |
-| 설치 파일 | ✅ `desktop` → `npm run dist` (NSIS .exe, tutipal:// 등록, 서명 없음) (5단계) |
-
-흐름: 화면 `api/tutor.ts` → `POST /api/tutor/chat` (SSE) → `TutorService`(주제 지시문 · 동시 2개 제한) →
-`global/ai/AiClient` → FastAPI `POST /v1/chat` (NDJSON) → Ollama.
-
-### 실행
-
-```sh
-ollama pull gemma3:12b                       # 한 번 (약 8GB)
-ollama pull bge-m3                           # 한 번 (약 1.2GB, 자료 RAG · 복습 임베딩)
-# .env: LLM_PROVIDER=ollama, OLLAMA_MODEL=gemma3:12b, DEV_LOGIN=true (내 PC 테스트용)
-docker compose up -d --build                 # http://localhost → "개발용 로그인" (livekit 포함 5개)
-cd desktop && npm install && npm run dev     # 메인 창 + 오른쪽 아래 캐릭터 위젯, 트레이 메뉴
-cd ai && uv run --no-project --with-requirements requirements.txt --with-requirements requirements-dev.txt pytest -q
-```
-
-- 첫 질문은 모델을 GPU 에 올리느라 30~50초, 이후는 빠름
-- 앱의 소셜 로그인은 전부 시스템 브라우저 + `tutipal://` 딥링크 (구글이 앱 안 로그인을 막아서 통일). 1회용 코드 60초 + 앱만 아는 verifier
-- DB 스키마는 Flyway(`backend/src/main/resources/db/migration`)가 만든다. 테이블을 바꾸면 `V<n>__설명.sql` 추가 (`ddl-auto: validate`)
-- Windows Git Bash 에서 `curl -d '한글'` 은 UTF-8 이 아니라 400 이 남 → `--data-binary @파일` 사용
-
-## 소셜 로그인 Redirect URI
-
-각 콘솔에 `{APP_BASE_URL}/login/oauth2/code/{google|naver|kakao}` 등록.
-
-- Google: Cloud Console → 사용자 인증 정보 → OAuth 클라이언트 ID (웹)
-- Naver: 개발자센터 → 애플리케이션 등록 → 네이버 로그인, 서비스 URL = APP_BASE_URL
-- Kakao: 개발자센터 → 카카오 로그인 활성화, 보안 → Client Secret 사용, 동의항목 닉네임·이메일
-
-## 로컬 서버 배포 (팀장 PC)
-
-1. 테스트: 팀원·테스트 학생이 **Tailscale** 에 로그인 → 사설망으로 접속 (포트 개방 없음)
-2. 공개 시연: **Cloudflare Tunnel** 로 서브도메인 HTTPS 연결 (집 IP·포트 숨김)
-   - 화면공유(LiveKit) 영상은 터널을 못 지나가므로 공유기 UDP 포트 또는 TURN 설정 필요
-3. `.env`: `APP_BASE_URL=https://<서브도메인>`, `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL=http://host.docker.internal:11434`
-4. GPU 는 LLM 에 양보: 임베딩(KURE)은 CPU, 같은 PC 의 다른 GPU 프로그램은 테스트 중 끄기
-
-## 보안 메모
-
-- 세션 쿠키: HttpOnly · SameSite · CSRF(`X-XSRF-TOKEN`) · HTTPS 에서 Secure
-- DB · Redis 포트는 127.0.0.1 에만 (compose 에서 이미 제한)
-- 권한 검사: "이 세션 참가자인가 / 이 세션의 선생님인가" 를 Service 에서 (가장 흔한 구멍)
-- 학생 화면 이미지는 저장하지 않음, 요약 텍스트와 본 시간만 (복습 기능은 동의 후, 기록 보기·삭제 제공)
-
-## 가상 스레드 + Redis 메모
-
-- `spring.threads.virtual.enabled=true` → 요청 · `@Async` · 스케줄러가 가상 스레드.
-- Redis 클라이언트는 Lettuce(기본, Netty 기반)라 가상 스레드와 문제없음. Jedis 로 바꾸지 말 것.
-- Java 21: `synchronized` 안에서 오래 블로킹하면 캐리어 스레드 고정(pinning) → `ReentrantLock` 사용.
+npm/Gradle/Python 잠금 파일을 사용한다. Playwright/JUnit/pytest 테스트 코드는 이번 이식에 추가하지 않는다. 앱 서명, 소셜 실계정, 외부 WebRTC·TURN, 실제 S3, 외부 배포는 별도 확인 대상이다.
