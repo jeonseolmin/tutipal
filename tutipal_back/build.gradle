@@ -1,0 +1,246 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.0.9'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.my'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation platform('software.amazon.awssdk:bom:2.59.2')
+    implementation 'software.amazon.awssdk:s3'
+    implementation 'io.livekit:livekit-server:0.17.0'
+    implementation 'org.apache.pdfbox:pdfbox:3.0.5'
+
+    runtimeOnly 'org.postgresql:postgresql'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+
+    // JUnit 5 + AssertJ + Mockito. CI spring-test 잡에서 실행한다 (PT-25).
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    exclude '**/ReviewStorePostgresTest.class'
+    exclude '**/RagSearchRepositoryPostgresTest.class'
+    exclude '**/FocusStorePostgresTest.class'
+    exclude '**/ConceptInsightsPostgresTest.class'
+    exclude '**/ConversationRetentionPostgresTest.class'
+    exclude '**/ConversationCancelSavePostgresTest.class'
+    exclude '**/MaterialReconciliationPostgresTest.class'
+    exclude '**/SessionRejoinPostgresTest.class'
+    exclude '**/DemoSeedPostgresTest.class'
+    exclude '**/AdminUsersPostgresTest.class'
+    exclude '**/OrgStorePostgresTest.class'
+    exclude '**/SchemaIntegrityPostgresTest.class'
+    exclude '**/AttendancePostgresTest.class'
+    exclude '**/OrgImportPostgresTest.class'
+    exclude '**/QuizPredraftStorePostgresTest.class'
+}
+
+// PT-15: separate loopback database for V38 upgrade, participation and row-lock checks.
+tasks.register('sessionRejoinDbTest', Test) {
+    description = 'Runs session rejoin checks against disposable PostgreSQL/pgvector'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/SessionRejoinPostgresTest.class'
+}
+
+tasks.register('materialDbTest', Test) {
+    description = 'Runs PT-107 object reconciliation against disposable PostgreSQL/pgvector and loopback S3'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/MaterialReconciliationPostgresTest.class'
+}
+
+// PT-53: 실제 DB 검사는 별도 일회용 DB/CI에서 실행한다. env 누락은 skip 대신 실패한다.
+tasks.register('reviewDbTest', Test) {
+    description = 'Runs review boundary and privacy checks against disposable PostgreSQL/pgvector'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/ReviewStorePostgresTest.class'
+}
+
+// PT-87: V22 / chat_questions / concept stores against a disposable PostgreSQL. env 누락은 skip 대신 실패한다.
+// INSIGHTS_TEST_DB_URL=jdbc:postgresql://127.0.0.1:PORT/tutipal_insights_e2e, INSIGHTS_TEST_DB_ALLOW_RESET=disposable,
+// INSIGHTS_TEST_DB_PASSWORD (user tutipal_insights_e2e). The test runs Flyway clean on that database.
+tasks.register('insightsDbTest', Test) {
+    description = 'Runs PT-87 concept insights storage checks against disposable PostgreSQL/pgvector'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/ConceptInsightsPostgresTest.class'
+}
+
+// PT-86: RAG 검색 SQL(세션·임베딩 모델·인덱싱 필터, 정확 코사인 순서)과 V20 을 일회용 PostgreSQL/pgvector 에서 확인한다.
+tasks.register('ragDbTest', Test) {
+    description = 'Runs RAG search repository checks against disposable PostgreSQL/pgvector'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/RagSearchRepositoryPostgresTest.class'
+}
+
+// PT-90: V23 제약 · 동의 행 잠금(FOR SHARE)과 철회의 직렬화 · 탈퇴와 철회 동시 실행 · 보관 삭제를 일회용 PostgreSQL 에서 확인한다.
+tasks.register('focusDbTest', Test) {
+    description = 'Runs focus check storage, locking and retention checks against disposable PostgreSQL'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/FocusStorePostgresTest.class'
+}
+
+// PT-106 / PT-13: V24 보관 기간(기존 수업 90일 채움 · 0..90 CHECK) · 수업/개인 보관 삭제 · 저장 제외 · SKIP LOCKED 를
+// 일회용 PostgreSQL 에서 확인한다. CONVERSATION_TEST_DB_URL=jdbc:postgresql://127.0.0.1:PORT/tutipal_conversation_e2e,
+// CONVERSATION_TEST_DB_ALLOW_RESET=disposable, CONVERSATION_TEST_DB_PASSWORD. Flyway clean 을 먼저 한다.
+tasks.register('conversationDbTest', Test) {
+    description = 'Runs AI conversation retention checks against disposable PostgreSQL'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/ConversationRetentionPostgresTest.class'
+    include '**/ConversationCancelSavePostgresTest.class'
+}
+
+// V31 스키마 정합성: 사본 컬럼(자료 조각 수업 · 기억 사용자 · 초안 수업) 복합 FK, CASCADE 유지, 숨김 기록 수업 FK,
+// 추가 FK 인덱스를 일회용 PostgreSQL 에서 확인한다. SCHEMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:PORT/tutipal_schema_e2e,
+// SCHEMA_TEST_DB_ALLOW_RESET=disposable, SCHEMA_TEST_DB_PASSWORD. Flyway clean 을 먼저 한다.
+tasks.register('schemaDbTest', Test) {
+    description = 'Runs V31 schema integrity checks against disposable PostgreSQL/pgvector'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/SchemaIntegrityPostgresTest.class'
+}
+
+// PT-135: V30 출석 기록(제약 · CASCADE), 열기/닫기 SQL(학생만 · 진행 중 수업만 · 동시 첫 참여 1행), 체류 누적, 정리 작업,
+// 명단/이력 조회, 보관 삭제, 탈퇴 익명화 뒤 보존을 일회용 PostgreSQL 에서 확인한다.
+// ATTENDANCE_TEST_DB_URL=jdbc:postgresql://127.0.0.1:PORT/tutipal_attendance_e2e, ATTENDANCE_TEST_DB_ALLOW_RESET=disposable,
+// ATTENDANCE_TEST_DB_PASSWORD. env 누락은 skip 대신 실패한다.
+tasks.register('attendanceDbTest', Test) {
+    description = 'Runs PT-135 attendance storage, concurrency and retention checks against disposable PostgreSQL'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/AttendancePostgresTest.class'
+}
+
+// PT-56: 시연 시드(infra/seed/demo-seed.sql · demo-seed-reset.sql)를 일회용 PostgreSQL 에서 컨테이너의 psql 로 실행해
+// 신규 적재 · 재실행 멱등 · 기존 dev 계정 보존 · 리셋 후 재적재 · 실패 시 롤백 · 로컬 가드를 확인한다.
+// SEED_TEST_DB_URL=jdbc:postgresql://127.0.0.1:PORT/tutipal_seed_e2e, SEED_TEST_DB_ALLOW_RESET=disposable,
+// SEED_TEST_DB_PASSWORD, SEED_TEST_DB_CONTAINER=tutipal-seed-*. 테스트마다 Flyway clean 을 먼저 한다.
+tasks.register('seedDbTest', Test) {
+    description = 'Runs PT-56 demo seed and reset scripts against disposable PostgreSQL'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/DemoSeedPostgresTest.class'
+}
+
+// PT-104 / PT-121: V28 제약 · 사용자 목록 검색 · 정지 만료 기준(로그인 재확인과 같음) · 운영 지정 SQL · 관리자 교차 회수 직렬화를
+// 일회용 PostgreSQL 에서 확인한다. ADMIN_USERS_TEST_DB_URL=jdbc:postgresql://127.0.0.1:PORT/tutipal_admin_users_e2e,
+// ADMIN_USERS_TEST_DB_ALLOW_RESET=disposable, ADMIN_USERS_TEST_DB_PASSWORD. Flyway clean 을 먼저 한다.
+tasks.register('adminUsersDbTest', Test) {
+    description = 'Runs PT-104 admin user management storage checks against disposable PostgreSQL'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/AdminUsersPostgresTest.class'
+}
+
+// PT-134: V29 기관 테이블 · 회차 수업 열 · OrgStore SQL 을 일회용 PostgreSQL 에서 확인한다. env 누락은 skip 대신 실패한다.
+// ORG_TEST_DB_URL=jdbc:postgresql://127.0.0.1:PORT/tutipal_org_e2e, ORG_TEST_DB_ALLOW_RESET=disposable,
+// ORG_TEST_DB_PASSWORD (user tutipal_org_e2e). Flyway clean 을 먼저 한다.
+tasks.register('orgDbTest', Test) {
+    description = 'Runs PT-134 organization storage checks against disposable PostgreSQL'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/OrgStorePostgresTest.class'
+}
+
+// PT-136: V32 가져오기 테이블과 미리보기 → 반영 흐름(실제 OrgStore · OrgRosterService)을 일회용 PostgreSQL 에서 확인한다.
+// IMPORT_TEST_DB_URL=jdbc:postgresql://127.0.0.1:PORT/tutipal_import_e2e, IMPORT_TEST_DB_ALLOW_RESET=disposable,
+// IMPORT_TEST_DB_PASSWORD (user tutipal_import_e2e). Flyway clean 을 먼저 한다. env 누락은 skip 대신 실패한다.
+tasks.register('orgImportDbTest', Test) {
+    description = 'Runs PT-136 organization CSV import checks against disposable PostgreSQL'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/OrgImportPostgresTest.class'
+}
+
+// PT-138: V33 사전 퀴즈 초안 테이블 · QuizPredraftStore SQL 을 일회용 PostgreSQL 에서 확인한다. env 누락은 실패한다.
+// PREDRAFT_TEST_DB_URL=jdbc:postgresql://127.0.0.1:PORT/tutipal_predraft_e2e, PREDRAFT_TEST_DB_ALLOW_RESET=disposable,
+// PREDRAFT_TEST_DB_PASSWORD (user tutipal_predraft_e2e). Flyway clean 을 먼저 한다.
+tasks.register('predraftDbTest', Test) {
+    description = 'Runs PT-138 quiz pre-draft storage checks against disposable PostgreSQL'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include '**/QuizPredraftStorePostgresTest.class'
+}
+
+// PT-86: RAG 평가 하네스 (src/ragEval). test · build 에 포함되지 않는다. 사용법은 docs/PT-86_RAG_EVAL.md
+sourceSets {
+    ragEval {
+        // testCompileClasspath carries compile-only API jars (apiguardian) used by the JUnit guard tests
+        compileClasspath += sourceSets.main.output + sourceSets.test.output + configurations.testCompileClasspath + configurations.testRuntimeClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.test.output + configurations.testRuntimeClasspath
+    }
+}
+
+tasks.register('ragEval', JavaExec) {
+    description = 'PT-86 RAG evaluation harness (needs local FastAPI/Ollama; not part of test or build)'
+    group = 'verification'
+    classpath = sourceSets.ragEval.runtimeClasspath
+    mainClass = 'com.my.tutipal_back.materials.service.RagEvalMain'
+    workingDir = projectDir
+    maxHeapSize = '512m'
+    args((project.findProperty('evalArgs') ?: '').toString().split(' ').findAll { it })
+}
+
+// PT-86: unit tests of the harness guards (sealed hash abort, scored-once rule). Not part of test/build; CI runs it.
+tasks.register('ragEvalTest', Test) {
+    description = 'Runs the PT-86 eval harness guard tests (src/ragEval)'
+    group = 'verification'
+    testClassesDirs = sourceSets.ragEval.output.classesDirs
+    classpath = sourceSets.ragEval.runtimeClasspath
+    useJUnitPlatform()
+    include '**/*Test.class'
+}
+
+tasks.named('bootJar') {
+    archiveFileName = 'server.jar'
+}
+
+tasks.named('jar') {
+    enabled = false
+}

@@ -1,0 +1,421 @@
+name: Review PostgreSQL checks
+
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['tutipal_back/**', 'infra/postgres/**', 'infra/seed/**', '.github/workflows/review-checks.yml']
+  push:
+    branches: [develop]
+    paths: ['tutipal_back/**', 'infra/postgres/**', 'infra/seed/**', '.github/workflows/review-checks.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review-db:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Start disposable PostgreSQL and pgvector
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "REVIEW_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'REVIEW_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25436/tutipal_review_e2e' >> "$GITHUB_ENV"
+          echo 'REVIEW_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker build -f infra/postgres/Dockerfile -t tutipal-review-postgres .
+          docker run --detach --rm --name "tutipal-review-${GITHUB_RUN_ID}" \
+            -p 127.0.0.1:25436:5432 \
+            -e POSTGRES_DB=tutipal_review_e2e -e POSTGRES_USER=tutipal_review_e2e \
+            -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-review-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_review_e2e -d tutipal_review_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for RAG checks
+        # PT-86: separate database so the test can migrate to V19, insert a legacy chunk, then apply V20.
+        # Reuses the tutipal-review-postgres image built by the previous step (keep the step order).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "RAG_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'RAG_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25437/tutipal_rag_e2e' >> "$GITHUB_ENV"
+          echo 'RAG_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-rag-${GITHUB_RUN_ID}" \
+            -p 127.0.0.1:25437:5432 \
+            -e POSTGRES_DB=tutipal_rag_e2e -e POSTGRES_USER=tutipal_rag_e2e \
+            -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-rag-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_rag_e2e -d tutipal_rag_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for concept insights checks
+        # PT-87: separate database so the test can migrate to V19, seed existing rows, then apply the rest (V22).
+        # Reuses the tutipal-review-postgres image built by the first step (keep the step order).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "INSIGHTS_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'INSIGHTS_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25439/tutipal_insights_e2e' >> "$GITHUB_ENV"
+          echo 'INSIGHTS_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-insights-${GITHUB_RUN_ID}"             -p 127.0.0.1:25439:5432             -e POSTGRES_DB=tutipal_insights_e2e -e POSTGRES_USER=tutipal_insights_e2e             -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-insights-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_insights_e2e -d tutipal_insights_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for focus checks
+        # PT-90: separate database for V23 constraints, consent row locking and retention.
+        # Reuses the tutipal-review-postgres image built by the first step (keep the step order).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "FOCUS_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'FOCUS_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25438/tutipal_focus_e2e' >> "$GITHUB_ENV"
+          echo 'FOCUS_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-focus-${GITHUB_RUN_ID}" \
+            -p 127.0.0.1:25438:5432 \
+            -e POSTGRES_DB=tutipal_focus_e2e -e POSTGRES_USER=tutipal_focus_e2e \
+            -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-focus-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_focus_e2e -d tutipal_focus_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for AI conversation retention checks
+        # PT-106 / PT-13: separate database so the test can migrate to V23, seed an existing session, then apply V24.
+        # Reuses the tutipal-review-postgres image built by the first step (keep the step order).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "CONVERSATION_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'CONVERSATION_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25440/tutipal_conversation_e2e' >> "$GITHUB_ENV"
+          echo 'CONVERSATION_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-conversation-${GITHUB_RUN_ID}" \
+            -p 127.0.0.1:25440:5432 \
+            -e POSTGRES_DB=tutipal_conversation_e2e -e POSTGRES_USER=tutipal_conversation_e2e \
+            -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-conversation-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_conversation_e2e -d tutipal_conversation_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for demo seed checks
+        # PT-56: separate database; the test runs infra/seed/*.sql with this container's psql (docker exec).
+        # Reuses the tutipal-review-postgres image built by the first step (keep the step order).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "SEED_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'SEED_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25441/tutipal_seed_e2e' >> "$GITHUB_ENV"
+          echo 'SEED_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          echo "SEED_TEST_DB_CONTAINER=tutipal-seed-${GITHUB_RUN_ID}" >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-seed-${GITHUB_RUN_ID}" \
+            -p 127.0.0.1:25441:5432 \
+            -e POSTGRES_DB=tutipal_seed_e2e -e POSTGRES_USER=tutipal_seed_e2e \
+            -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-seed-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_seed_e2e -d tutipal_seed_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for admin user checks
+        # PT-104 / PT-121: separate database (V28 suspension · admin audit). Reuses the tutipal-review-postgres image.
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "ADMIN_USERS_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'ADMIN_USERS_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25454/tutipal_admin_users_e2e' >> "$GITHUB_ENV"
+          echo 'ADMIN_USERS_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-admin-users-${GITHUB_RUN_ID}"             -p 127.0.0.1:25454:5432             -e POSTGRES_DB=tutipal_admin_users_e2e -e POSTGRES_USER=tutipal_admin_users_e2e             -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-admin-users-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_admin_users_e2e -d tutipal_admin_users_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for organization checks
+        # PT-134: separate database; the test migrates to V27, seeds rooms, then applies the rest (Flyway clean first).
+        # Reuses the tutipal-review-postgres image built by the first step (keep the step order).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "ORG_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'ORG_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25446/tutipal_org_e2e' >> "$GITHUB_ENV"
+          echo 'ORG_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-org-${GITHUB_RUN_ID}"             -p 127.0.0.1:25446:5432             -e POSTGRES_DB=tutipal_org_e2e -e POSTGRES_USER=tutipal_org_e2e             -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-org-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_org_e2e -d tutipal_org_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for attendance checks
+        # PT-135: separate database for V30 attendance statements, concurrency and retention.
+        # Reuses the tutipal-review-postgres image built by the first step (keep the step order).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "ATTENDANCE_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'ATTENDANCE_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25442/tutipal_attendance_e2e' >> "$GITHUB_ENV"
+          echo 'ATTENDANCE_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-attendance-${GITHUB_RUN_ID}"             -p 127.0.0.1:25442:5432             -e POSTGRES_DB=tutipal_attendance_e2e -e POSTGRES_USER=tutipal_attendance_e2e             -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-attendance-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_attendance_e2e -d tutipal_attendance_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for schema integrity checks
+        # V31: separate database; the test runs Flyway clean + migrate itself.
+        # Reuses the tutipal-review-postgres image built by the first step (keep the step order).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "SCHEMA_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'SCHEMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25443/tutipal_schema_e2e' >> "$GITHUB_ENV"
+          echo 'SCHEMA_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-schema-${GITHUB_RUN_ID}" \
+            -p 127.0.0.1:25443:5432 \
+            -e POSTGRES_DB=tutipal_schema_e2e -e POSTGRES_USER=tutipal_schema_e2e \
+            -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-schema-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_schema_e2e -d tutipal_schema_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for org import checks
+        # PT-136: separate database for the CSV import flow (V32). Reuses the tutipal-review-postgres image built by the
+        # first step (keep the step order). Port 25461 (not used by the other tracks).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "IMPORT_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'IMPORT_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25461/tutipal_import_e2e' >> "$GITHUB_ENV"
+          echo 'IMPORT_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-import-${GITHUB_RUN_ID}" \
+            -p 127.0.0.1:25461:5432 \
+            -e POSTGRES_DB=tutipal_import_e2e -e POSTGRES_USER=tutipal_import_e2e \
+            -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-import-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_import_e2e -d tutipal_import_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for quiz pre-draft checks
+        # PT-138: separate database (V33 pre-draft tables, QuizPredraftStore SQL; Flyway clean first).
+        # Reuses the tutipal-review-postgres image built by the first step (keep the step order).
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "PREDRAFT_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'PREDRAFT_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25458/tutipal_predraft_e2e' >> "$GITHUB_ENV"
+          echo 'PREDRAFT_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-predraft-${GITHUB_RUN_ID}" -p 127.0.0.1:25458:5432 -e POSTGRES_DB=tutipal_predraft_e2e -e POSTGRES_USER=tutipal_predraft_e2e -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-predraft-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_predraft_e2e -d tutipal_predraft_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for material recovery checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "MATERIAL_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'MATERIAL_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25462/tutipal_pt107_e2e' >> "$GITHUB_ENV"
+          echo 'MATERIAL_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          docker run --detach --rm --name "tutipal-material-${GITHUB_RUN_ID}" \
+            -p 127.0.0.1:25462:5432 \
+            -e POSTGRES_DB=tutipal_pt107_e2e -e POSTGRES_USER=tutipal_pt107_e2e \
+            -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "tutipal-material-${GITHUB_RUN_ID}" pg_isready -h 127.0.0.1 -U tutipal_pt107_e2e -d tutipal_pt107_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Start disposable PostgreSQL for session rejoin checks
+        # PT-15 seeds this database at V38 before Spring runs V39.
+        shell: bash
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "PT15_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo 'PT15_TEST_DB_URL=jdbc:postgresql://127.0.0.1:25463/tutipal_pt15_e2e' >> "$GITHUB_ENV"
+          echo 'PT15_TEST_DB_ALLOW_RESET=disposable' >> "$GITHUB_ENV"
+          container="tutipal-session-rejoin-${GITHUB_RUN_ID}"
+          docker run --detach --rm --name "$container" \
+            -p 127.0.0.1:25463:5432 \
+            -e POSTGRES_DB=tutipal_pt15_e2e -e POSTGRES_USER=tutipal_pt15_e2e \
+            -e POSTGRES_PASSWORD="$password" tutipal-review-postgres
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -U tutipal_pt15_e2e -d tutipal_pt15_e2e; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+          docker exec "$container" psql -U tutipal_pt15_e2e -d tutipal_pt15_e2e -Atc 'SHOW server_version'
+      - name: Run real database checks
+        working-directory: tutipal_back
+        run: |
+          chmod +x gradlew
+          ./gradlew reviewDbTest ragDbTest insightsDbTest focusDbTest conversationDbTest seedDbTest adminUsersDbTest orgDbTest attendanceDbTest schemaDbTest orgImportDbTest predraftDbTest materialDbTest sessionRejoinDbTest --no-daemon --continue
+      - name: Publish actual database test counts
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, sys, xml.etree.ElementTree as ET
+          bad = False
+          for label, task in (('Review DB', 'reviewDbTest'), ('RAG DB', 'ragDbTest'), ('Insights DB', 'insightsDbTest'), ('Focus DB', 'focusDbTest'), ('Conversation DB', 'conversationDbTest'), ('Demo seed DB', 'seedDbTest'), ('Admin users DB', 'adminUsersDbTest'), ('Organization DB', 'orgDbTest'), ('Attendance DB', 'attendanceDbTest'), ('Schema DB', 'schemaDbTest'), ('Org import DB', 'orgImportDbTest'), ('Quiz pre-draft DB', 'predraftDbTest'), ('Material DB', 'materialDbTest'), ('PT-15 SessionRejoinPostgresTest', 'sessionRejoinDbTest')):
+              total = failed = skipped = 0
+              for path in glob.glob(f'tutipal_back/build/test-results/{task}/TEST-*.xml'):
+                  root = ET.parse(path).getroot()
+                  total += int(root.get('tests', 0))
+                  failed += int(root.get('failures', 0)) + int(root.get('errors', 0))
+                  skipped += int(root.get('skipped', 0))
+              summary = f'{label}: collected={total} ran={total-skipped} failed={failed} skipped={skipped}'
+              print(summary)
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+                  out.write(summary + '\n')
+              if total - skipped == 0 or failed or skipped:
+                  bad = True
+          if bad:
+              sys.exit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-db-report
+          path: |
+            tutipal_back/build/test-results/reviewDbTest
+            tutipal_back/build/reports/tests/reviewDbTest
+            tutipal_back/build/test-results/ragDbTest
+            tutipal_back/build/reports/tests/ragDbTest
+            tutipal_back/build/test-results/insightsDbTest
+            tutipal_back/build/reports/tests/insightsDbTest
+            tutipal_back/build/test-results/focusDbTest
+            tutipal_back/build/reports/tests/focusDbTest
+            tutipal_back/build/test-results/conversationDbTest
+            tutipal_back/build/reports/tests/conversationDbTest
+            tutipal_back/build/test-results/seedDbTest
+            tutipal_back/build/reports/tests/seedDbTest
+            tutipal_back/build/test-results/adminUsersDbTest
+            tutipal_back/build/reports/tests/adminUsersDbTest
+            tutipal_back/build/test-results/orgDbTest
+            tutipal_back/build/reports/tests/orgDbTest
+            tutipal_back/build/test-results/orgImportDbTest
+            tutipal_back/build/reports/tests/orgImportDbTest
+            tutipal_back/build/test-results/attendanceDbTest
+            tutipal_back/build/reports/tests/attendanceDbTest
+            tutipal_back/build/test-results/schemaDbTest
+            tutipal_back/build/reports/tests/schemaDbTest
+            tutipal_back/build/test-results/predraftDbTest
+            tutipal_back/build/reports/tests/predraftDbTest
+            tutipal_back/build/test-results/materialDbTest
+            tutipal_back/build/reports/tests/materialDbTest
+            tutipal_back/build/test-results/sessionRejoinDbTest
+            tutipal_back/build/reports/tests/sessionRejoinDbTest
+          retention-days: 14
+      - name: Stop this run's disposable databases
+        if: always()
+        run: |
+          docker stop "tutipal-review-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-rag-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-insights-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-focus-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-conversation-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-seed-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-admin-users-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-org-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-import-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-attendance-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-schema-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-predraft-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-material-${GITHUB_RUN_ID}" || true
+          docker stop "tutipal-session-rejoin-${GITHUB_RUN_ID}" || true
