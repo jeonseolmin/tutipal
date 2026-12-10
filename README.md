@@ -6,6 +6,12 @@
 
 > React · Vite · Electron 데스크톱 앱 + Spring Boot 업무 서버 + FastAPI 추론 서버 · PostgreSQL/pgvector · LiveKit
 
+## 시연 영상
+
+[![TUTIPAL 시연 영상](https://img.youtube.com/vi/-Py5nTKvEv4/maxresdefault.jpg)](https://youtu.be/-Py5nTKvEv4)
+
+▶ 이미지를 누르면 YouTube에서 시연 영상이 재생된다.
+
 ## 주요 기능
 
 | 영역 | 기능 |
