@@ -20,6 +20,38 @@
 
 선생님과 학생은 계정에 고정된 구분이 아니라 **수업마다 정해지는 역할**이다. 한 사람이 A 수업에서는 선생님, B 수업에서는 학생일 수 있다.
 
+## 주요 화면 (AI 기능)
+
+> 데모 계정(김교사·이학생)으로 진행한 "파이썬 기초 3주차" 수업 화면이다.
+
+### 자료 기반 AI 답변 (RAG)
+
+| 선생님: 수업 자료(PDF) 등록 | 학생: 자료 근거와 출처(파일명·페이지)가 붙은 AI 답변 |
+| --- | --- |
+| <img src="docs/screenshots/material-upload.png" width="420" alt="PDF 자료 등록"> | <img src="docs/screenshots/rag-answer.png" width="420" alt="출처가 붙은 AI 답변"> |
+
+### 주관식 AI 채점
+
+| 학생: 선생님 질문에 답안 제출 | 선생님: AI 채점 초안을 보고 확정 |
+| --- | --- |
+| <img src="docs/screenshots/quiz-answer.png" width="420" alt="답안 제출"> | <img src="docs/screenshots/grading-review.png" width="420" alt="AI 채점 초안 검토"> |
+
+### 오답 변형 문항
+
+| 학생: 틀린 문항에서 변형 연습 | AI가 만든 변형 문항 |
+| --- | --- |
+| <img src="docs/screenshots/wrong-answer.png" width="420" alt="오답 문항"> | <img src="docs/screenshots/variant-quiz.png" width="420" alt="변형 문항"> |
+
+### 화면 분석 위젯과 복습
+
+| 분석할 창 선택 | 위젯: 지금 보는 화면을 AI가 요약 |
+| --- | --- |
+| <img src="docs/screenshots/widget-select.png" width="420" alt="분석할 창 선택"> | <img src="docs/screenshots/widget-summary.png" width="300" alt="화면 요약 위젯"> |
+
+| 복습 기록: 오래 본 화면의 AI 요약을 모아 다시 설명 듣기 |
+| --- |
+| <img src="docs/screenshots/review-history.png" width="640" alt="복습 기록"> |
+
 ## 아키텍처
 
 ```mermaid
